@@ -5,11 +5,12 @@ import {
   ProFormDigit,
   ProFormGroup,
   ProFormSelect,
+  ProFormSwitch,
 } from "@ant-design/pro-components";
 import { Button, Flex, Form } from "antd";
 import type { 简码规则 } from "hanzi-chai";
 import { 多字词长度列表 } from "hanzi-chai";
-import { useAtom, 简码配置原子 } from "~/atoms";
+import { useAtom, 出简让全原子, 简码配置原子 } from "~/atoms";
 import ProFormListMovable from "./ProFormListMovable";
 
 const defaultRules: 简码规则[] = [
@@ -29,24 +30,37 @@ const defaultRules: 简码规则[] = [
 
 export default function ShortCodeRules() {
   const [shortCodeConfig, setShortCodeConfig] = useAtom(简码配置原子);
+  const [yieldToFull, setYieldToFull] = useAtom(出简让全原子);
   const wordLengthArray2D = 多字词长度列表
     .slice(0, 多字词长度列表.length - 1)
     .map((x) => ({
       ...x,
       children: 多字词长度列表.filter((y) => y.value > x.value),
     }));
-  const [form] = Form.useForm<{ short_code: 简码规则[] }>();
+  const [form] = Form.useForm<{
+    short_code: 简码规则[];
+    short_code_yield_to_full: boolean;
+  }>();
   return (
     <ModalForm
       layout="horizontal"
       trigger={<Button>配置简码规则</Button>}
-      initialValues={{ short_code: shortCodeConfig }}
+      initialValues={{
+        short_code: shortCodeConfig,
+        short_code_yield_to_full: yieldToFull,
+      }}
       onFinish={async (values) => {
         setShortCodeConfig(values.short_code);
+        setYieldToFull(values.short_code_yield_to_full);
         return true;
       }}
       form={form}
     >
+      <ProFormSwitch
+        name="short_code_yield_to_full"
+        label="出简让全"
+        tooltip="开启时，出简的字把全码位让给后续同全码的字；关闭时（出简不让全），后续同全码的字一律计入简码重码。"
+      />
       <ProFormListMovable
         name="short_code"
         creatorButtonProps={false}
