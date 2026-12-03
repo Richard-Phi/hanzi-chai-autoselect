@@ -9,6 +9,7 @@ import {
   type 组装配置,
 } from "./assembly.js";
 import { 合并分类器 } from "./classifier.js";
+import { 默认退化配置 } from "./component.js";
 import type {
   优先简码,
   元素位或编码,
@@ -75,6 +76,7 @@ export function 构建字库(
     new 字形库(
       [...字形列表, ...(配置.data?.glyphs ?? [])],
       配置.data?.glyph_algebra ?? [],
+      配置.analysis?.degenerator?.不分平笔 ?? 默认退化配置.不分平笔 ?? false,
     ),
     配置.data?.glyph_sources ?? ["G"],
     配置.data?.character_customization ?? {},
