@@ -93,3 +93,54 @@ describe("横间不穿心", () => {
     }
   });
 });
+
+describe("长短横：严格等长判给「上短下长」那个", () => {
+  const 构建部件 = (id: number, strokes: 矢量笔画数据[]) =>
+    new 部件({
+      id,
+      type: "component",
+      operator: undefined,
+      references: undefined,
+      strokes,
+    });
+  const 竖 = (x: number, y: number, 长度: number): 矢量笔画数据 => ({
+    feature: "竖",
+    start: [x, y],
+    curveList: [{ command: "v", parameterList: [长度] }],
+  });
+  const 横 = (x: number, y: number, 长度: number): 矢量笔画数据 => ({
+    feature: "横",
+    start: [x, y],
+    curveList: [{ command: "h", parameterList: [长度] }],
+  });
+  const 取根 = (字: string) => {
+    const 字符 = 字库实例.校验字符(字)!.character;
+    return new 部件字根(字符, 部件图形库.get(字符)!);
+  };
+  // 土/士：三笔，indices[0] 上横、indices[2] 下横
+  const 三笔 = (上长: number, 下长: number) =>
+    构建部件(903, [横(10, 10, 上长), 竖(50, 5, 60), 横(10, 45, 下长)]);
+  // 未/末：只看 indices 前两笔
+  const 两笔 = (上长: number, 下长: number) =>
+    构建部件(904, [横(10, 10, 上长), 横(10, 45, 下长)]);
+
+  it("土/士：等长判给 土", () => {
+    expect(三笔(80, 80).验证特殊字根(取根("土"), [0, 1, 2])).toBe(true);
+    expect(三笔(80, 80).验证特殊字根(取根("士"), [0, 1, 2])).toBe(false);
+  });
+
+  it("土/士：下横更长仍是 土，上横更长仍是 士", () => {
+    expect(三笔(60, 80).验证特殊字根(取根("土"), [0, 1, 2])).toBe(true);
+    expect(三笔(80, 60).验证特殊字根(取根("士"), [0, 1, 2])).toBe(true);
+  });
+
+  it("未/末：等长判给 未", () => {
+    expect(两笔(80, 80).验证特殊字根(取根("未"), [0, 1])).toBe(true);
+    expect(两笔(80, 80).验证特殊字根(取根("末"), [0, 1])).toBe(false);
+  });
+
+  it("未/末：下横更长仍是 未，上横更长仍是 末", () => {
+    expect(两笔(60, 80).验证特殊字根(取根("未"), [0, 1])).toBe(true);
+    expect(两笔(80, 60).验证特殊字根(取根("末"), [0, 1])).toBe(true);
+  });
+});

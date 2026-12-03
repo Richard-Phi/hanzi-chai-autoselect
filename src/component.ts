@@ -517,14 +517,17 @@ class 部件 {
       const [i1, _, i3] = indices as [number, number, number];
       const upperHeng = this.笔画列表[i1]!.curveList[0]!;
       const lowerHeng = this.笔画列表[i3]!.curveList[0]!;
-      const lowerIsLonger = upperHeng.长度() < lowerHeng.长度();
+      // 严格等长判给「上短下长」那个（土、未），与旧chai 的本地补丁同口径。不加容差：
+      // 横长是 128 格整数坐标，等长就是精确相等。
+      const lowerIsLonger = upperHeng.长度() <= lowerHeng.长度();
       return id === 0x0020e ? lowerIsLonger : !lowerIsLonger;
     }
     if ([0x0040a, 0x0040c].includes(id)) {
       const [i1, i2] = indices as [number, number];
       const upperHeng = this.笔画列表[i1]!.curveList[0]!;
       const lowerHeng = this.笔画列表[i2]!.curveList[0]!;
-      const lowerIsLonger = upperHeng.长度() < lowerHeng.长度();
+      // 同上：严格等长判给 未。
+      const lowerIsLonger = upperHeng.长度() <= lowerHeng.长度();
       return id === 0x0040a ? lowerIsLonger : !lowerIsLonger;
     }
     if ([0x00258 /* 口 */, 0x00259 /* 囗 */].includes(id)) {
