@@ -93,6 +93,10 @@ export interface 退化配置 {
   no_cross?: boolean;
   /** 排除有外笔穿入两道相连横画之间的字根切片。 */
   no_insert_between_heng?: boolean;
+  /** 不再区分平撇/平点/平捺，构造部件前就折成撇/点/捺（含 z 命令改 c）。缺省开。 */
+  不分平笔?: boolean;
+  /** 散件（能被一条直线切开）在部件里落到不相邻的笔画上时，若有跨笔落进那道缝里，就不算这个切片。缺省开。 */
+  散件不隔开?: boolean;
 }
 // config.analysis end
 
@@ -191,6 +195,8 @@ export interface 编码配置 {
   // 简码
   short_code?: 简码规则[];
   short_code_list?: 优先简码[];
+  /** 出简让全：出简字是否把全码位让给后续同全码字（缺省 true）。false 即「出简不让全」 */
+  short_code_yield_to_full?: boolean;
   // 组装器
   assembler?: string;
 }
