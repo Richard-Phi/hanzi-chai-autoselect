@@ -42,10 +42,12 @@ import {
   计算拼音分析与元素映射,
   选取当前组装条目,
   type 键位分布目标,
+  默认退化配置,
 } from "hanzi-chai";
 import { atom } from "jotai";
 import { MiniDb } from "jotai-minidb";
 import { sortBy } from "lodash-es";
+import { 退化配置原子 } from "./analysis";
 import { 保存编码快照, 读取编码快照 } from "~/encoding-snapshot";
 import { get预加载数据 } from "~/preload";
 import { thread, type 编码条目, type 编码结果 } from "~/utils";
@@ -157,15 +159,20 @@ export const 统一字形列表原子 = atom((get) => {
 });
 
 export const 字形库原子 = atom((get) => {
+  // 不分平笔：与 构建字库（智能选根那条路）同口径，建部件前先把平笔折掉。
+  // 这里以前直接 new 字形库、没传这个开关，于是全局字形库（元素页、字形编辑、
+  // 拆分展示）看到的是「平撇/平点」，而智能选根看到的是「撇/点」——
+  // 同一个字根 飞无折 在一边拆得出、另一边拆不出。
+  const 不分平笔 = get(退化配置原子).不分平笔 ?? 默认退化配置.不分平笔;
   const 远程 = get(远程原子);
   if (远程) {
     const 字形列表 = get(可编辑字形列表原子);
-    return new 字形库(字形列表);
+    return new 字形库(字形列表, [], 不分平笔);
   }
   const 字形列表 = get(字形列表原子);
   const 用户字形列表 = get(用户字形列表原子);
   const 变换器列表 = get(字形拼写运算列表原子);
-  return new 字形库([...字形列表, ...用户字形列表], 变换器列表);
+  return new 字形库([...字形列表, ...用户字形列表], 变换器列表, 不分平笔);
 });
 
 export const 字库原子 = atom((get) => {
