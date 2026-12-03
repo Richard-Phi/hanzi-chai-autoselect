@@ -1,6 +1,7 @@
 import { isEqual } from "lodash-es";
 import { type 分类器, 合并分类器 } from "./classifier.js";
-import { type 基本部件分析, 部件, 默认退化配置 } from "./component.js";
+import { 归并平笔 } from "./classifier.js";
+import { type 基本部件分析, 部件, 补全退化配置 } from "./component.js";
 import type { 基本复合体分析 } from "./compound.js";
 import { 冰雪飞花意符优先字, 复合体 } from "./compound.js";
 import type {
@@ -154,14 +155,25 @@ class 字形库 {
   private 字形表: Map<number, 字形>;
   private 字形查找表: Map<number, 基本字形数据>;
 
-  constructor(字形数据列表: 基本字形数据[], 拼写运算列表: 字形拼写运算[] = []) {
+  constructor(
+    字形数据列表: 基本字形数据[],
+    拼写运算列表: 字形拼写运算[] = [],
+    不分平笔 = false,
+  ) {
     this.字形表 = new Map();
     this.字形查找表 = new Map();
     // 新字形 ID 分配器
     const 取新ID = 创建字形ID分配器(字形数据列表.map((x) => x.id));
 
-    // 处理所有字形
-    字形数据列表.map((glyph) => this.字形查找表.set(glyph.id, glyph));
+    // 处理所有字形。不分平笔要在建部件**之前**折：下面是全部部件的唯一来源，
+    // 折在这里，切片搜索、同形键、拓扑看到的都是折过之后的笔画（含 z→c）。
+    for (const glyph of 字形数据列表)
+      this.字形查找表.set(
+        glyph.id,
+        不分平笔 && glyph.type === "component"
+          ? { ...glyph, strokes: glyph.strokes.map(归并平笔) }
+          : glyph,
+      );
     for (const [id, _] of this.字形查找表) {
       this.构建并变换字形(id, 拼写运算列表, 取新ID);
     }
@@ -702,7 +714,7 @@ class 字库 {
       决策,
       决策空间,
       线性化决策,
-      退化配置: 分析配置.degenerator ?? 默认退化配置,
+      退化配置: 补全退化配置(分析配置.degenerator),
       筛选器列表,
       分类器,
       字根决策,
@@ -919,7 +931,7 @@ class 字库 {
     const { 待分析部件集合 } = 字形准备.value;
     const 字根缓存 = new WeakMap<字符 | 字形, WeakMap<字形, 部件字根>>();
     const 切片索引 = new WeakMap<部件字根, Map<部件, number[]>>();
-    const 退化器 = base.分析配置.degenerator ?? 默认退化配置;
+    const 退化器 = 补全退化配置(base.分析配置.degenerator);
     const 取切片 = (字根: 部件字根) => {
       let 切片 = 切片索引.get(字根);
       if (!切片) {

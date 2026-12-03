@@ -101,7 +101,7 @@ import {
   部件同形,
   type 重码根候选,
   type 重码组信息,
-  默认退化配置,
+  补全退化配置,
 } from "../lib/智能选根核心";
 import { 抵消组变化, type 阶重变化组 } from "../lib/重码组抵消";
 
@@ -2129,7 +2129,7 @@ function 智能选根面板() {
   }, [字库]);
   // 判同形用的退化配置：与引擎 智能选根核心.退化器 同源（方案 analysis.degenerator，缺省默认）
   const 退化器 = useMemo<退化配置>(
-    () => 配置.analysis?.degenerator ?? 默认退化配置,
+    () => 补全退化配置(配置.analysis?.degenerator),
     [配置],
   );
   // 显式白名单 = 「手动指定」规则里的全部根，与引擎 搜索() / worker 挖榜用**同一个**提取函数。
