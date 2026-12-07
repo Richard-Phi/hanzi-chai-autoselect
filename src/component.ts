@@ -413,8 +413,11 @@ class 部件 {
     const 行 = 拓扑.关系矩阵[Math.max(a, b)]?.[Math.min(a, b)] ?? [];
     return 行
       .map((关系) => {
-        if (关系.type !== "连") return 关系.type;
-        return `连|${端(正向 ? 关系.first : 关系.second)}|${端(正向 ? 关系.second : 关系.first)}`;
+        if (关系.type === "连")
+          return `连|${端(正向 ? 关系.first : 关系.second)}|${端(正向 ? 关系.second : 关系.first)}`;
+        // 平行/垂直是按包络区间判的，同一个字形挪个位置就会互换（戈 在 截 里就是这样），
+        // 匹配时一律当「离」，否则字根会被自己的同形字否掉。
+        return 关系.type === "交" ? "交" : "离";
       })
       .sort()
       .join("+");
