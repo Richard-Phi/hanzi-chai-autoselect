@@ -361,32 +361,22 @@ class 部件 {
     const { 笔画列表: 部件笔画列表, 拓扑: 部件拓扑 } = this;
     const { 笔画列表: 字根笔画列表, 拓扑: 字根拓扑 } = 字根.获取部件();
     if (部件笔画列表.length < 字根笔画列表.length) return [];
-    let 切片队列: number[][] = [[]];
-    for (const [字根索引, 字根笔画] of 字根笔画列表.entries()) {
-      const 字根笔画前向关系列表 = 字根拓扑.新关系矩阵[字根索引]?.slice(
-        0,
-        字根索引,
-      );
-      const 搜索终止 = 部件笔画列表.length - 字根笔画列表.length + 字根索引 + 1;
-      for (let _ = 切片队列.length; _ !== 0; --_) {
-        const 切片 = 切片队列.shift()!;
-        const 搜索起始 = 切片.length ? 切片.at(-1)! + 1 : 0;
-        for (const [部件索引, 部件笔画] of 部件笔画列表.entries()) {
-          if (部件索引 < 搜索起始 || 部件索引 >= 搜索终止) continue;
-          if (!笔画名称等价(退化配置, 部件笔画.feature, 字根笔画.feature))
-            continue;
-          const 部件笔画前向关系列表 = 部件拓扑.新关系矩阵[部件索引]?.filter(
-            (_, i) => 切片.includes(i),
-          );
-          if (!isEqual(部件笔画前向关系列表, 字根笔画前向关系列表)) continue;
-          切片队列.push(切片.concat(部件索引));
-        }
-      }
-      if (切片队列.length === 0) return [];
-    }
-    切片队列 = 切片队列.filter((indices) =>
-      字根拓扑.验证子图关系(部件笔画列表, 部件拓扑, indices),
-    );
+    let 切片队列 = 退化配置.忽略笔顺
+      ? this.生成任意顺序切片(
+          字根笔画列表,
+          字根拓扑,
+          部件笔画列表,
+          部件拓扑,
+          退化配置,
+        )
+      : this.生成有序切片(
+          字根笔画列表,
+          字根拓扑,
+          部件笔画列表,
+          部件拓扑,
+          退化配置,
+        );
+    if (切片队列.length === 0) return [];
     if (退化配置.no_cross) {
       const allindices = [...Array(部件笔画列表.length).keys()];
       切片队列 = 切片队列.filter((indices) => {
@@ -409,6 +399,134 @@ class 部件 {
     return 切片队列
       .filter((x) => this.验证特殊字根(字根, x, 退化配置))
       .map(this.索引转二进制.bind(this));
+  }
+
+  /**
+   * 一对笔画的关系压成可比较的字符串：「连」带上接触点在两边的前/中/后，
+   * 「交 / 平行 / 垂直」只留类型。方向按 (a 是行, b 是列) 对齐——
+   * a < b 时把「连」的两端互换，保证不同配对方式之间可比。
+   */
+  private 关系键(拓扑: 拓扑, a: number, b: number): string {
+    const 正向 = a > b;
+    const 行 = 拓扑.关系矩阵[Math.max(a, b)]?.[Math.min(a, b)] ?? [];
+    return 行
+      .map((关系) => {
+        if (关系.type !== "连") return 关系.type;
+        return `连|${正向 ? 关系.first : 关系.second}|${正向 ? 关系.second : 关系.first}`;
+      })
+      .sort()
+      .join("+");
+  }
+
+  /** 行（一笔）与一组列（若干笔）的关系串，列按给定顺序。 */
+  private 行键(拓扑: 拓扑, 行: number, 列们: number[]): string {
+    return 列们.map((列) => this.关系键(拓扑, 行, 列)).join(" / ");
+  }
+
+  /** 按笔顺匹配：部件下标必须递增（下标顺序 = 字根笔顺）。 */
+  private 生成有序切片(
+    字根笔画列表: 笔画图形[],
+    字根拓扑: 拓扑,
+    部件笔画列表: 笔画图形[],
+    部件拓扑: 拓扑,
+    退化配置: 退化配置,
+  ) {
+    const 切片队列: number[][] = [[]];
+    for (const [字根索引, 字根笔画] of 字根笔画列表.entries()) {
+      const 字根笔画前向关系列表 = 字根拓扑.新关系矩阵[字根索引]?.slice(
+        0,
+        字根索引,
+      );
+      const 字根串 = 退化配置.严格拓扑
+        ? this.行键(字根拓扑, 字根索引, range(0, 字根索引))
+        : "";
+      const 搜索终止 = 部件笔画列表.length - 字根笔画列表.length + 字根索引 + 1;
+      for (let _ = 切片队列.length; _ !== 0; --_) {
+        const 切片 = 切片队列.shift()!;
+        const 搜索起始 = 切片.length ? 切片.at(-1)! + 1 : 0;
+        for (const [部件索引, 部件笔画] of 部件笔画列表.entries()) {
+          if (部件索引 < 搜索起始 || 部件索引 >= 搜索终止) continue;
+          if (!笔画名称等价(退化配置, 部件笔画.feature, 字根笔画.feature))
+            continue;
+          const 部件笔画前向关系列表 = 部件拓扑.新关系矩阵[部件索引]?.filter(
+            (_, i) => 切片.includes(i),
+          );
+          if (!isEqual(部件笔画前向关系列表, 字根笔画前向关系列表)) continue;
+          if (
+            退化配置.严格拓扑 &&
+            this.行键(部件拓扑, 部件索引, 切片) !== 字根串
+          )
+            continue;
+          切片队列.push(切片.concat(部件索引));
+        }
+      }
+      if (切片队列.length === 0) return [];
+    }
+    return 切片队列.filter((indices) =>
+      字根拓扑.验证子图关系(部件笔画列表, 部件拓扑, indices),
+    );
+  }
+
+  /**
+   * 不看笔顺的匹配：字根第 k 笔可以落到部件里**任意**未被占用的同名字笔画上，
+   * 只要求两两关系一致、整体子图同构（按字根笔顺摆好再比）。
+   *
+   * 返回的仍是**升序**下标：下游按笔顺编码，这里只放宽"能不能匹配"。
+   */
+  private 生成任意顺序切片(
+    字根笔画列表: 笔画图形[],
+    字根拓扑: 拓扑,
+    部件笔画列表: 笔画图形[],
+    部件拓扑: 拓扑,
+    退化配置: 退化配置,
+  ): number[][] {
+    const 候选 = 字根笔画列表.map((字根笔画) =>
+      部件笔画列表
+        .map((部件笔画, index) => ({ 部件笔画, 部件笔画索引: index }))
+        .filter(({ 部件笔画 }) =>
+          笔画名称等价(退化配置, 部件笔画.feature, 字根笔画.feature),
+        )
+        .map(({ 部件笔画索引 }) => 部件笔画索引),
+    );
+    if (候选.some((列表) => 列表.length === 0)) return [];
+    const 取关系 = (拓扑: 拓扑, a: number, b: number) =>
+      退化配置.严格拓扑
+        ? this.关系键(拓扑, a, b)
+        : (拓扑.新关系矩阵[Math.max(a, b)]?.[Math.min(a, b)]?.type ?? "?");
+    const 映射: number[] = [];
+    const 已用 = new Set<number>();
+    const 结果 = new Map<string, number[]>();
+    // 防爆：根和部件笔画多时回溯可能爆炸，超预算就放弃这一对（宁可少几个切片）。
+    let 预算 = 100_000;
+    const 搜索 = (k: number): void => {
+      if (--预算 < 0) return;
+      if (k === 字根笔画列表.length) {
+        if (字根拓扑.验证子图关系按映射(部件笔画列表, 部件拓扑, 映射)) {
+          const 升序 = [...映射].sort((a, b) => a - b);
+          结果.set(升序.join(), 升序);
+        }
+        return;
+      }
+      for (const b of 候选[k]!) {
+        if (已用.has(b)) continue;
+        映射[k] = b;
+        let 符合 = true;
+        for (let p = 0; p < k; p++) {
+          if (取关系(字根拓扑, k, p) !== 取关系(部件拓扑, b, 映射[p]!)) {
+            符合 = false;
+            break;
+          }
+        }
+        if (符合) {
+          已用.add(b);
+          搜索(k + 1);
+          已用.delete(b);
+        }
+      }
+      映射.length = k;
+    };
+    搜索(0);
+    return [...结果.values()];
   }
 
   /**
