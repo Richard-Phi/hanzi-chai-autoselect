@@ -16,6 +16,8 @@ export default function Degenerator() {
     no_insert_between_heng: degenerator.no_insert_between_heng,
     不分平笔: degenerator.不分平笔 ?? true,
     散件不隔开: degenerator.散件不隔开 ?? true,
+    严格拓扑: degenerator.严格拓扑 ?? false,
+    忽略笔顺: degenerator.忽略笔顺 ?? false,
     feature: Object.entries(degenerator.feature ?? {}).map(([from, to]) => ({
       from,
       to,
@@ -31,6 +33,8 @@ export default function Degenerator() {
       no_insert_between_heng: boolean;
       不分平笔: boolean;
       散件不隔开: boolean;
+      严格拓扑: boolean;
+      忽略笔顺: boolean;
       feature: { from: 笔画名称; to: 笔画名称 }[];
     }>
       trigger={<Button>配置字根认同规则</Button>}
@@ -47,6 +51,8 @@ export default function Degenerator() {
           no_insert_between_heng: values.no_insert_between_heng,
           不分平笔: values.不分平笔,
           散件不隔开: values.散件不隔开,
+          严格拓扑: values.严格拓扑,
+          忽略笔顺: values.忽略笔顺,
           feature: acc,
         });
         return true;
@@ -79,6 +85,16 @@ export default function Degenerator() {
         name="散件不隔开"
         label="散件不隔开"
         tooltip="能被一条直线切开的字根（吕、彡、爻），落到部件里不相邻的笔画上时，跨进那道缝的笔画会让这个切片作废"
+      />
+      <ProFormSwitch
+        name="严格拓扑"
+        label="严格拓扑"
+        tooltip="「连」要看谁的端点在连谁（端点/中段），不再只比交/连/离；关=原来的粗判据"
+      />
+      <ProFormSwitch
+        name="忽略笔顺"
+        label="忽略笔顺"
+        tooltip="字根匹配不看笔顺：只要求笔画名与拓扑关系一致，部件下标不必递增；码序仍按字面笔顺"
       />
     </ModalForm>
   );
