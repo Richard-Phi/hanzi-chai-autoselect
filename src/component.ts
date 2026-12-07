@@ -427,7 +427,8 @@ class 部件 {
    */
   private 关系键(拓扑: 拓扑, a: number, b: number): string {
     const 正向 = a > b;
-    const 端 = (位置: "前" | "中" | "后") => (位置 === "中" ? "中" : "端");
+    const 端 = (位置: "前" | "中" | "后") =>
+      位置 === "中" ? "中" : 位置 === "前" ? "首" : "尾";
     const 行 = 拓扑.关系矩阵[Math.max(a, b)]?.[Math.min(a, b)] ?? [];
     return 行
       .map((关系) => {
