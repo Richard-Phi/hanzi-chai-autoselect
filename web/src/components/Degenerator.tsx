@@ -15,7 +15,7 @@ export default function Degenerator() {
     no_cross: degenerator.no_cross,
     no_insert_between_heng: degenerator.no_insert_between_heng,
     不分平笔: degenerator.不分平笔 ?? true,
-    散件不隔开: degenerator.散件不隔开 ?? true,
+    上下不隔: degenerator.上下不隔 ?? true,
     严格拓扑: degenerator.严格拓扑 ?? false,
     忽略笔顺: degenerator.忽略笔顺 ?? false,
     feature: Object.entries(degenerator.feature ?? {}).map(([from, to]) => ({
@@ -32,7 +32,7 @@ export default function Degenerator() {
       no_cross: boolean;
       no_insert_between_heng: boolean;
       不分平笔: boolean;
-      散件不隔开: boolean;
+      上下不隔: boolean;
       严格拓扑: boolean;
       忽略笔顺: boolean;
       feature: { from: 笔画名称; to: 笔画名称 }[];
@@ -50,7 +50,7 @@ export default function Degenerator() {
           no_cross: values.no_cross,
           no_insert_between_heng: values.no_insert_between_heng,
           不分平笔: values.不分平笔,
-          散件不隔开: values.散件不隔开,
+          上下不隔: values.上下不隔,
           严格拓扑: values.严格拓扑,
           忽略笔顺: values.忽略笔顺,
           feature: acc,
@@ -82,7 +82,7 @@ export default function Degenerator() {
         tooltip="平撇、平点、平捺按撇、点、捺处理（底层不再区分这三种平写）"
       />
       <ProFormSwitch
-        name="散件不隔开"
+        name="上下不隔"
         label="上下散件不隔"
         tooltip="只判上下结构：能被**水平直线**切的字根（吕、亘、鳥 的千二），落到不相邻笔画上时，中间夹着不与它相交的笔画就作废；左右结构的散件不拦（拆开往往更对称）"
       />
