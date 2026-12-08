@@ -83,8 +83,8 @@ export default function Degenerator() {
       />
       <ProFormSwitch
         name="散件不隔开"
-        label="散件不隔开"
-        tooltip="能被一条直线切开的字根（吕、彡、爻），落到部件里不相邻的笔画上时，跨进那道缝的笔画会让这个切片作废"
+        label="上下散件不隔"
+        tooltip="只判上下结构：能被**水平直线**切的字根（吕、亘、鳥 的千二），落到不相邻笔画上时，中间夹着不与它相交的笔画就作废；左右结构的散件不拦（拆开往往更对称）"
       />
       <ProFormSwitch
         name="严格拓扑"
