@@ -71,11 +71,7 @@ import {
 } from "~/atoms";
 import ElementSelect from "~/components/ElementSelect";
 import CharacterSelect from "~/components/RootCandidateSelect";
-import {
-  CharacterDisplay,
-  DeleteButton,
-  ElementDisplay,
-} from "~/components/Utils";
+import { DeleteButton, ElementDisplay } from "~/components/Utils";
 import Value from "~/components/Value";
 import { 按分隔拆分 } from "~/lib/分隔";
 import { 汇总字频 } from "~/lib/字频";
@@ -2365,21 +2361,35 @@ function 智能选根面板() {
           if (是挖) 更新挖掘(子键 as "复" | "叶", { 阶段: data.文本 });
           else 更新组挖掘(子键, { 阶段: data.文本 });
           break;
-        case "挖掘完成":
+        case "挖掘完成": {
           收尾();
+          // 同一份材料下所有规则挖出的榜完全相同：worker 只算一次、只回传一次，
+          // 这里按签名共享同一个数组，避免每条规则各存一份带字列表的大表。
+          if (data.结果 && data.签名) 挖结果池.current.set(data.签名, data.结果);
+          const 挖结果 =
+            (data.结果 ??
+              (data.签名 ? 挖结果池.current.get(data.签名) : undefined) ??
+              null) as 挖掘结果项[] | null;
           更新挖掘(子键 as "复" | "叶", {
             进行中: false,
             阶段: "",
-            结果: data.结果,
-            按名: new Map<string, 挖掘结果项>(
-              data.结果.map((x: 挖掘结果项) => [x.名, x]),
-            ),
+            结果: 挖结果,
+            按名: 挖结果 ? 取按名(挖结果) : null,
           });
           break;
-        case "组挖掘完成":
+        }
+        case "组挖掘完成": {
           收尾();
-          更新组挖掘(子键, { 进行中: false, 阶段: "", 结果: data.结果 });
+          // 同一份基态下组/根榜对所有规则完全相同：worker 只算一次、只回传一次，
+          // 这里按签名复用同一个对象，几百条规则挂在 state 上其实只占一份内存。
+          if (data.结果 && data.签名) 组结果池.current.set(data.签名, data.结果);
+          const 组结果 =
+            data.结果 ??
+            (data.签名 ? 组结果池.current.get(data.签名) : undefined) ??
+            null;
+          更新组挖掘(子键, { 进行中: false, 阶段: "", 结果: 组结果 });
           break;
+        }
         case "错误":
           收尾();
           设错误(`${是挖 ? "字内部件挖掘" : "重码组挖掘"}失败: ${data.错误}`);
@@ -2594,6 +2604,40 @@ function 智能选根面板() {
       }
     >
   >({});
+  /** 组挖掘结果池：同一份基态下所有重码组规则算出的组/根榜完全相同，
+   *  worker 只算一次、只回传一次，这里按签名共享同一个对象——上千条规则也只是同一份数据。 */
+  const 组结果池 = useRef(
+    new Map<string, { 组: 重码组信息[]; 根: 重码根候选[] }>(),
+  );
+  /** 挖榜（字内部件）结果池：结果只由「字库 + 白名单 + 允许复合体」决定，
+   *  方案里其它参数都动不了它——上百条规则挖的是同一份，这里按签名共享同一个对象。 */
+  const 挖结果池 = useRef(new Map<string, 挖掘结果项[]>());
+  /** 同一个结果对象只建一次「名→项」索引（各规则共享结果时不必各建一张 Map）。 */
+  const 按名缓存 = useRef(new WeakMap<挖掘结果项[], Map<string, 挖掘结果项>>());
+  const 取按名 = (结果: 挖掘结果项[]) => {
+    let m = 按名缓存.current.get(结果);
+    if (!m) {
+      m = new Map(结果.map((x) => [x.名, x]));
+      按名缓存.current.set(结果, m);
+    }
+    return m;
+  };
+  /** 评分表变了才重挖组挖掘：重码组的成员与分离收益都由评分表决定；
+   *  字根表（展开规则）变化不影响组挖掘结果，旧榜保留着直接看。 */
+  const 评分表串引用 = useRef("");
+  useEffect(() => {
+    const 串 = JSON.stringify(表列表);
+    if (评分表串引用.current && 评分表串引用.current !== 串) {
+      设组挖掘状态((x) => {
+        const 新: typeof x = {};
+        for (const [键, 值] of Object.entries(x))
+          新[键] = { ...值, 进行中: false, 阶段: "", 结果: null };
+        return 新;
+      });
+      组结果池.current.clear();
+    }
+    评分表串引用.current = 串;
+  }, [表列表]);
   useEffect(() => {
     // 同「字内部件」：搜索期间不挖，结束后自动补；停止后也要等旧核心回收
     if (运行中 || 暂停挖掘.current) return;
@@ -3250,13 +3294,7 @@ function 智能选根面板() {
                             }
                             style={{ cursor: "pointer" }}
                           >
-                            {笔顺索引.名到字符.get(rk.名) ? (
-                              <CharacterDisplay
-                                character={笔顺索引.名到字符.get(rk.名)}
-                              />
-                            ) : (
-                              <span>{rk.名}</span>
-                            )}
+                            {富文本(rk.名)}
                             <span className="text-xs ml-1 opacity-70">
                               {/* 得分 = 可消除的重码伤害 = 预估能减少的总分，与轨迹同号（−） */}
                               {变化显示(rk.得分).文本}
@@ -3440,13 +3478,7 @@ function 智能选根面板() {
                           }
                           style={{ cursor: "pointer" }}
                         >
-                          {笔顺索引.名到字符.get(m.名) ? (
-                            <CharacterDisplay
-                              character={笔顺索引.名到字符.get(m.名)}
-                            />
-                          ) : (
-                            <span>{m.名}</span>
-                          )}
+                          {富文本(m.名)}
                           <span className="text-xs ml-1 opacity-70">
                             {富文本(m.标注)}
                           </span>
@@ -3609,14 +3641,9 @@ function 智能选根面板() {
                     };
                     const L = 解侧(等分[0]!);
                     const R = 解侧(等分[1]!);
-                    const 字形 = (名: string, key: string) => {
-                      const 字符 = 笔顺索引.名到字符.get(名);
-                      return 字符 ? (
-                        <CharacterDisplay key={key} character={字符} />
-                      ) : (
-                        <span key={key}>{名}</span>
-                      );
-                    };
+                    const 字形 = (名: string, key: string) => (
+                      <span key={key}>{富文本(名)}</span>
+                    );
                     return (
                       <Tag key={i} style={{ cursor: "default" }}>
                         {字形(L.名, `${i}L`)}

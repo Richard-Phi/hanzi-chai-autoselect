@@ -854,6 +854,9 @@ export class 智能选根核心 {
   private 组装试算?: ReturnType<typeof 创建静态选根组装>;
   private 基态条目: 组装条目[] = [];
   private 覆盖 = new Set<string>();
+  /** 基态条目数。词版（六万词）下每评一个候选就重建「读音覆盖」要几万条字符串，
+   *  条目数没变说明没有字词被拆丢，直接沿用基态覆盖即可，不必重建。 */
+  private 基态条目数 = 0;
   private 表组: { 值: number }[] = [];
   private 总分基 = 0;
   private 根数惩罚?: string;
@@ -943,15 +946,18 @@ export class 智能选根核心 {
       ? undefined
       : 组装选根方案(方案, 试算 && { dynamic: false, value: 试算.分析 });
     const 取条目 = () => 组装?.条目 ?? 全量条目!;
-    const 覆盖 = 全量条目
-      ? new Set(
-          全量条目.flatMap(({ 词, 拼音来源列表 }) =>
-            拼音来源列表.map((拼音) =>
-              JSON.stringify([词.map((字) => 字.获取名称()), 拼音]),
+    // 覆盖集只在「条目数变了」时才重建：条目少了必然有字词被拆丢，必须拦；
+    // 数目不变时沿用基态那份，免得每个候选都把六万词重新拼一遍字符串（词版爆内存的主因）。
+    const 覆盖 =
+      全量条目 && 全量条目.length !== this.基态条目数
+        ? new Set(
+            全量条目.flatMap(({ 词, 拼音来源列表 }) =>
+              拼音来源列表.map((拼音) =>
+                JSON.stringify([词.map((字) => 字.获取名称()), 拼音]),
+              ),
             ),
-          ),
-        )
-      : this.覆盖;
+          )
+        : this.覆盖;
     if (全量条目 && [...this.覆盖].some((key) => !覆盖.has(key))) {
       throw new Error("此变体会使部分条目失去编码");
     }
@@ -981,6 +987,7 @@ export class 智能选根核心 {
     this.基态条目 = score.取条目();
     score.采用();
     this.覆盖 = score.覆盖;
+    this.基态条目数 = score.条目数;
     this.表组 = score.表;
     this.总分基 = score.总分;
   }
