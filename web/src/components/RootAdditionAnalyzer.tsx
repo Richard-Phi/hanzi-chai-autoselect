@@ -2390,11 +2390,11 @@ function 智能选根面板() {
           // 同一份基态下组/根榜对所有规则完全相同：worker 只算一次、只回传一次，
           // 这里按签名复用同一个对象，几百条规则挂在 state 上其实只占一份内存。
           if (data.结果 && data.签名) 组结果池.current.set(data.签名, data.结果);
-          const 组结果 =
+          const 结果 =
             data.结果 ??
             (data.签名 ? 组结果池.current.get(data.签名) : undefined) ??
             null;
-          更新组挖掘(子键, { 进行中: false, 阶段: "", 结果: 组结果 });
+          更新组挖掘(子键, { 进行中: false, 阶段: "", 结果 });
           break;
         }
         case "错误":
@@ -3259,6 +3259,7 @@ function 智能选根面板() {
                 const 已生效数 = 显示项.filter(
                   ({ rk }) => 起始mapping[rk.名] === undefined,
                 ).length;
+
                 return (
                   // 「注」放进滚动区，与下面「字频范围/字内部件」同一套结构：滚轮一推，
                   // 说明和候选一起往上走。原先注在外层，滚动时它一动不动、其余在滚，很不统一。
@@ -3269,7 +3270,7 @@ function 智能选根面板() {
                     </Typography.Text>
                     <Typography.Text type="secondary" className="w-full!">
                       已生效 {已生效数} 个，表内 {显示项.length}{" "}
-                      个（灰=已在方案），点字形看它出现在哪些字/词里：
+                      个（灰=已在方案或与已有根同形，同形者不会入池），点字形看它出现在哪些字/词里：
                     </Typography.Text>
                     {显示项.map(({ rk }, ri) => {
                       return (
