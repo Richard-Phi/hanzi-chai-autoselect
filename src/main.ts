@@ -20,6 +20,7 @@ import { 默认拼音分析器 } from "./pinyin.js";
 import { type 注册表, 获取注册表 } from "./registry.js";
 import {
   倒序取大,
+  笔序最小,
   全符笔顺,
   取大优先,
   取小优先,
@@ -96,6 +97,7 @@ export function 注册内置组件(registry: 注册表) {
   for (const x of [默认组装器, 星空键道组装器]) registry.注册组装器(x);
   for (const x of [默认拼音分析器]) registry.注册拼音分析器(x);
   for (const x of [
+    笔序最小,
     全符笔顺,
     取大优先,
     取小优先,
