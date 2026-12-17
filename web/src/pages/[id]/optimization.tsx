@@ -163,10 +163,12 @@ const TierObjective = ({
   tier,
   update,
   remove,
+  字词冲突,
 }: {
   tier: 层级权重;
   update: (t: 层级权重) => void;
   remove: () => void;
+  字词冲突: boolean;
 }) => {
   const levels = tier.levels ?? [];
   return (
@@ -233,6 +235,15 @@ const TierObjective = ({
             update({ ...tier, duplication_squared: value });
           }}
         />
+        {字词冲突 && (
+          <AtomicObjective
+            title="带词选重率"
+            value={tier.duplication_conflict}
+            onChange={(value) => {
+              update({ ...tier, duplication_conflict: value });
+            }}
+          />
+        )}
         {levels.map((l, subindex) => (
           <LevelObjective
             key={subindex}
@@ -292,7 +303,10 @@ const PartialObjective = ({
   const [tiers, setTiers] = useAtom(tiersAtom);
   const [levels, setLevels] = useAtom(levelsAtom);
   const currentPart = partialObjective ?? {};
-  const { duplication, key_distribution, pair_equivalence } = currentPart;
+  const { duplication, duplication_conflict, key_distribution, pair_equivalence } =
+    currentPart;
+  // 「字词冲突」统计同时看字词时字的全码/简码重码，挂在一字词全码和简码下。
+  const 字词冲突 = type.startsWith("characters");
   const update = (type: keyof 部分权重, value: number | undefined) => {
     setPartialObjective({ ...currentPart, [type]: value });
   };
@@ -326,6 +340,13 @@ const PartialObjective = ({
               value={duplication}
               onChange={(value) => update("duplication", value)}
             />
+            {字词冲突 && (
+              <AtomicObjective
+                title="带词选重率"
+                value={duplication_conflict}
+                onChange={(value) => update("duplication_conflict", value)}
+              />
+            )}
             <AtomicObjective
               title="分布偏差权重"
               value={key_distribution}
@@ -377,6 +398,7 @@ const PartialObjective = ({
               <TierObjective
                 key={index}
                 tier={tier}
+                字词冲突={字词冲突}
                 update={(t) => updateTiersAt(index, t)}
                 remove={() => setTiers(tiers?.filter((_, i) => index !== i))}
               />

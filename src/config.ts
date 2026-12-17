@@ -292,6 +292,8 @@ export interface 层级权重 {
   top?: number;
   duplication?: number;
   duplication_squared?: number;
+  /** 字词冲突：同时看字词时字的全码/简码重码，与不看词的默认口径并列。 */
+  duplication_conflict?: number;
   levels?: 码长权重[];
   fingering?: 指法权重;
 }
@@ -310,6 +312,8 @@ export const 指法标签列表 = [
 export interface 部分权重 {
   tiers?: 层级权重[];
   duplication?: number;
+  /** 字词冲突：同时看字词时字的全码/简码重码。 */
+  duplication_conflict?: number;
   key_distribution?: number;
   pair_equivalence?: number;
   fingering?: 指法权重;

@@ -38,6 +38,8 @@ interface 指标列 {
   值: (指标: 层级指标 | 部分指标) => number | null | undefined;
   匹配: (项: 原码条目) => boolean;
   比例?: boolean;
+  /** 明细里展示的名次口径：默认全局排名；「单看一字词」用同类型排名。 */
+  名次?: "排名" | "同类型排名";
 }
 
 function 原码明细({
@@ -59,7 +61,11 @@ function 原码明细({
     <>
       <Typography.Paragraph type="secondary">
         共 {范围.length}{" "}
-        条。明细按码表原码列出相关词条，汇总值由编码引擎按实际按键计算。
+        条。明细按码表原码列出相关词条，
+        {列.名次 === "同类型排名"
+          ? "「排名」是不看词、只数一字词内部的名次。"
+          : "「排名」是同时看字词的全局名次。"}
+        汇总值由编码引擎按同一口径计算。
       </Typography.Paragraph>
       <Table
         rowKey="id"
@@ -71,7 +77,7 @@ function 原码明细({
           { title: "原码", dataIndex: "码" },
           {
             title: "排名",
-            dataIndex: "排名",
+            dataIndex: 列.名次 ?? "排名",
             render: (rank: number) => Math.abs(rank) + 1,
           },
           { title: "词频", dataIndex: "频率" },
@@ -117,9 +123,34 @@ export default function MetricTable() {
       {
         标签: "重码",
         值: (项) => 项.duplication,
-        匹配: ({ 排名 }) => 排名 !== 0,
+        // 一字词的重码完全不看词（同类型名次）；多字词保持原来的混合口径。
+        匹配: 类型.startsWith("characters")
+          ? ({ 同类型排名 }) => 同类型排名 !== 0
+          : ({ 排名 }) => 排名 !== 0,
+        名次: 类型.startsWith("characters")
+          ? ("同类型排名" as const)
+          : ("排名" as const),
         比例: true,
       },
+      ...(类型.startsWith("characters")
+        ? [
+            {
+              标签: "带词选重率",
+              值: (项: 层级指标 | 部分指标) =>
+                "top" in 项 ? undefined : 项.duplication_conflict,
+              匹配: ({ 排名 }: 原码条目) => 排名 !== 0,
+              名次: "排名" as const,
+              比例: true,
+            },
+            {
+              标签: "带词选重数",
+              值: (项: 层级指标 | 部分指标) =>
+                "top" in 项 ? 项.duplication_conflict : undefined,
+              匹配: ({ 排名 }: 原码条目) => 排名 !== 0,
+              名次: "排名" as const,
+            },
+          ]
+        : []),
     ],
     手感: [
       {
