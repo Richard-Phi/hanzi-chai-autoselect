@@ -199,16 +199,19 @@ export function 获取默认目标(encoder: 编码配置): 目标配置 {
     fingering: [1, 1, 1, 1, 1, 1, null, null],
     levels,
   };
-  const make = (tops: number[]) => ({
+  const make = (tops: number[], 带字词冲突 = false) => ({
     ...partial,
+    // 权重 0：只把「字词冲突」算出来给指标页看，不参与默认目标的损失。
+    ...(带字词冲突 ? { duplication_conflict: 0 } : {}),
     tiers: tops.map((top) => ({
       top: top || undefined,
       duplication: 1,
+      ...(带字词冲突 ? { duplication_conflict: 0 } : {}),
       levels,
       fingering: partial.fingering,
     })),
   });
-  const characters = make([300, 500, 1500, 3000, 4500, 6000, 0]);
+  const characters = make([300, 500, 1500, 3000, 4500, 6000, 0], true);
   const words = make([2000, 5000, 10000, 20000, 40000, 60000, 0]);
   const objective: 目标配置 = { characters_full: characters };
   if (encoder.rules?.length) objective.words_full = words;
@@ -380,9 +383,13 @@ export function 运行方案(上下文: 方案上下文) {
 export interface 编码条目 {
   词: string;
   全码: string;
+  /** 全局候选位置：单字与词共用一个码位空间。 */
   全码排名: number;
   简码: string;
   简码排名: number;
+  /** 同类型（一字词/多字词）内的候选位置；指标页的重码按这个口径统计。 */
+  全码同类型排名?: number;
+  简码同类型排名?: number;
 }
 export type 编码结果 = 编码条目[];
 
@@ -390,6 +397,8 @@ export interface 层级指标 {
   top?: number;
   duplication?: number;
   duplication_squared?: number;
+  /** 字词冲突：同时看字词时字的全码重码，与不看词的 duplication 并列。 */
+  duplication_conflict?: number;
   levels?: { length: number; frequency: number }[];
   fingering?: (number | null | undefined)[];
 }

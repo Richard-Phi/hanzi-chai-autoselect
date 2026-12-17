@@ -31,7 +31,8 @@ export async function 读取编码快照(
         [
           APP_VERSION,
           import.meta.env.MODE,
-          "libchai-0.4.0",
+          // 指标口径变了要换快照键，否则旧快照会一直返回旧口径的评估结果。
+          "libchai-0.4.0;重码=分桶+字词冲突;2026-12-15",
           form,
           encoder,
           generated_mapping_space,
