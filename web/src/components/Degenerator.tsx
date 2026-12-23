@@ -15,7 +15,7 @@ export default function Degenerator() {
     no_cross: degenerator.no_cross,
     no_insert_between_heng: degenerator.no_insert_between_heng,
     不分平笔: degenerator.不分平笔 ?? true,
-    上下不隔: degenerator.上下不隔 ?? true,
+    散件不隔: degenerator.散件不隔 ?? true,
     严格拓扑: degenerator.严格拓扑 ?? false,
     忽略笔顺: degenerator.忽略笔顺 ?? false,
     feature: Object.entries(degenerator.feature ?? {}).map(([from, to]) => ({
@@ -32,7 +32,7 @@ export default function Degenerator() {
       no_cross: boolean;
       no_insert_between_heng: boolean;
       不分平笔: boolean;
-      上下不隔: boolean;
+      散件不隔: boolean;
       严格拓扑: boolean;
       忽略笔顺: boolean;
       feature: { from: 笔画名称; to: 笔画名称 }[];
@@ -50,7 +50,7 @@ export default function Degenerator() {
           no_cross: values.no_cross,
           no_insert_between_heng: values.no_insert_between_heng,
           不分平笔: values.不分平笔,
-          上下不隔: values.上下不隔,
+          散件不隔: values.散件不隔,
           严格拓扑: values.严格拓扑,
           忽略笔顺: values.忽略笔顺,
           feature: acc,
@@ -82,9 +82,9 @@ export default function Degenerator() {
         tooltip="平撇、平点、平捺按撇、点、捺处理（底层不再区分这三种平写）"
       />
       <ProFormSwitch
-        name="上下不隔"
-        label="上下散件不隔"
-        tooltip="只判上下结构：能被水平直线切的字根（二、吕、鳥 的千二），在部件里分成上下两组后，两组之间的纵向空隙里只要有笔画不与本根相交，这个切片就作废；左右结构的散件不拦"
+        name="散件不隔"
+        label="散件不隔"
+        tooltip="能被水平或竖直直线切开的字根（二、吕、川 这类散件），在部件里被中间笔画（不与本根相交）隔开时，这个切片直接作废"
       />
       <ProFormSwitch
         name="严格拓扑"
@@ -99,3 +99,4 @@ export default function Degenerator() {
     </ModalForm>
   );
 }
+

@@ -87,6 +87,12 @@ export function 校验配置结构(value: unknown): asserts value is 配置 {
       typeof degenerator.no_insert_between_heng !== "boolean"
     )
       fail("/analysis/degenerator/no_insert_between_heng", "必须是布尔值");
+    if (
+      是记录(degenerator) &&
+      degenerator.散件不隔 !== undefined &&
+      typeof degenerator.散件不隔 !== "boolean"
+    )
+      fail("/analysis/degenerator/散件不隔", "必须是布尔值");
   }
   if (是记录(value.data)) {
     const { fusion } = value.data;

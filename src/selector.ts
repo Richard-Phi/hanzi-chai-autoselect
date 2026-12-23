@@ -1,6 +1,11 @@
 import type { 曲线关系 } from "./bezier.js";
 import type { 部件 } from "./component.js";
-import { type 字根, type 强类型安排, 是强类型归并 } from "./utils.js";
+import {
+  type 字根,
+  type 强类型安排,
+  是强类型归并,
+  部件字根,
+} from "./utils.js";
 
 const 默认筛选器列表: string[] = [
   "结构完整",
@@ -319,11 +324,30 @@ class 结构完整 implements 筛选器 {
   }
 }
 
+/**
+ * 规则：散件不隔
+ *
+ * 软规则：被散件（横切或竖切）隔开的切片**不剔除**，只让含这类切片的拆法排到后面。
+ * 评价＝被隔开的切片个数，0 排最前。判据见 `部件.切片被散件隔开`。
+ */
+class 散件不隔 implements 筛选器 {
+  static readonly type = "散件不隔";
+  评价(scheme: 拆分方式, { 部件图形: component }: 拆分环境) {
+    let 被隔 = 0;
+    for (const { 字根, 笔画索引 } of scheme) {
+      if (!(字根 instanceof 部件字根)) continue;
+      if (component.切片被散件隔开(字根, 笔画索引)) 被隔 += 1;
+    }
+    return [被隔];
+  }
+}
+
 export type { 拆分方式, 拆分环境, 筛选器 };
 export {
   倒序取大,
   笔序最小,
   全符笔顺,
+  散件不隔,
   取大优先,
   取小优先,
   同向笔画,
