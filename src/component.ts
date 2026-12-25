@@ -109,6 +109,127 @@ const 轴范围 = (笔画: 笔画图形, 轴: 0 | 1): [number, number] => {
 };
 
 /**
+ * 判接缝的墨迹栅格：把每一笔按真实墨迹画进一格一格的网格里（格子 1 个单位，笔画宽 7，
+ * 所以一笔大约铺 7 格宽）。判「接缝里有没有别的笔」就在这张图上逐格看，不看投影。
+ */
+const 栅格格宽 = 1;
+/** 笔画半宽（笔画宽 7），铺墨迹用。 */
+const 笔画半宽 = 3.5;
+/** 栅格四周留的余量，保证墨迹不出界。 */
+const 栅格余量 = 笔画半宽 + 1;
+
+interface 墨迹栅格 {
+  左: number;
+  上: number;
+  宽: number;
+  高: number;
+  /** 每行要几个 32 位字才装得下所有列 */
+  列字数: number;
+  /**
+   * 行位图[笔][行] = 这一行被这一笔覆盖的列（第 c 列 = 第 c>>5 个字的第 c&31 位）。
+   * 按行存，是因为判缝时缝总是一条横带或一条竖带：横带只需扫那几行，竖带只需和一条列掩码相与。
+   */
+  行位图: Uint32Array[][];
+}
+
+/** 点到线段的最短距离平方 */
+const 点线距平方 = (
+  px: number,
+  py: number,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+): number => {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const 长平方 = dx * dx + dy * dy;
+  let t = 长平方 === 0 ? 0 : ((px - x1) * dx + (py - y1) * dy) / 长平方;
+  if (t < 0) t = 0;
+  else if (t > 1) t = 1;
+  const cx = x1 + t * dx - px;
+  const cy = y1 + t * dy - py;
+  return cx * cx + cy * cy;
+};
+
+const 包围盒缓存 = new WeakMap<笔画图形, [number, number, number, number]>();
+
+/** 笔画中心线采样点的包围盒，只用来缩小扫描范围，不参与判定。 */
+const 笔画包围盒 = (笔画: 笔画图形): [number, number, number, number] => {
+  let 盒 = 包围盒缓存.get(笔画);
+  if (!盒) {
+    let 左 = Infinity,
+      右 = -Infinity,
+      上 = Infinity,
+      下 = -Infinity;
+    for (const 曲线 of 笔画.curveList) {
+      const 每段 = 16;
+      for (let k = 0; k <= 每段; k++) {
+        const [x, y] = 曲线.求值(k / 每段);
+        if (x < 左) 左 = x;
+        if (x > 右) 右 = x;
+        if (y < 上) 上 = y;
+        if (y > 下) 下 = y;
+      }
+    }
+    盒 = [左, 右, 上, 下];
+    包围盒缓存.set(笔画, 盒);
+  }
+  return 盒;
+};
+
+const 造墨迹栅格 = (笔画列表: 笔画图形[]): 墨迹栅格 => {
+  const 折线: [number, number][][] = [];
+  let 左 = Infinity,
+    右 = -Infinity,
+    上 = Infinity,
+    下 = -Infinity;
+  for (const 笔 of 笔画列表) {
+    const 点: [number, number][] = [];
+    for (const 曲线 of 笔.curveList) {
+      const 每段 = 32;
+      for (let k = 0; k <= 每段; k++) 点.push(曲线.求值(k / 每段));
+    }
+    for (const [x, y] of 点) {
+      if (x < 左) 左 = x;
+      if (x > 右) 右 = x;
+      if (y < 上) 上 = y;
+      if (y > 下) 下 = y;
+    }
+    折线.push(点);
+  }
+  左 -= 栅格余量;
+  上 -= 栅格余量;
+  const 宽 = Math.max(1, Math.ceil((右 + 栅格余量 - 左) / 栅格格宽));
+  const 高 = Math.max(1, Math.ceil((下 + 栅格余量 - 上) / 栅格格宽));
+  const 列字数 = Math.max(1, Math.ceil(宽 / 32));
+  const 行位图: Uint32Array[][] = 笔画列表.map(() =>
+    Array.from({ length: 高 }, () => new Uint32Array(列字数)),
+  );
+  const 半宽平方 = 笔画半宽 * 笔画半宽;
+  for (const [i, 点] of 折线.entries()) {
+    const 本笔 = 行位图[i]!;
+    for (let k = 1; k < 点.length; k++) {
+      const [x1, y1] = 点[k - 1]!;
+      const [x2, y2] = 点[k]!;
+      const 列起 = Math.max(0, Math.floor((Math.min(x1, x2) - 笔画半宽 - 左) / 栅格格宽));
+      const 列止 = Math.min(宽 - 1, Math.floor((Math.max(x1, x2) + 笔画半宽 - 左) / 栅格格宽));
+      const 行起 = Math.max(0, Math.floor((Math.min(y1, y2) - 笔画半宽 - 上) / 栅格格宽));
+      const 行止 = Math.min(高 - 1, Math.floor((Math.max(y1, y2) + 笔画半宽 - 上) / 栅格格宽));
+      for (let r = 行起; r <= 行止; r++) {
+        const cy = 上 + (r + 0.5) * 栅格格宽;
+        const 行 = 本笔[r]!;
+        for (let c = 列起; c <= 列止; c++) {
+          const cx = 左 + (c + 0.5) * 栅格格宽;
+          if (点线距平方(cx, cy, x1, y1, x2, y2) <= 半宽平方) 行[c >> 5]! |= 1 << (c & 31);
+        }
+      }
+    }
+  }
+  return { 左, 上, 宽, 高, 列字数, 行位图 };
+};
+
+/**
  * 一条笔画**真正落进某个空隙**的那几段，其在**正交轴**（横切时是 x，竖切时是 y）上的范围。
  *
  * 空隙是「沿切向的投影 ∈ (缝上, 缝下)」的那一层。判「有没有伸进空隙」不能拿整笔的正交轴范围：
@@ -310,6 +431,12 @@ function 获取穿心区域(字根: 部件) {
 }
 
 /**
+ * 试验开关：判「接缝里有没有剩下的笔」时，只数笔顺上夹在一部末笔和二部首笔之间的笔。
+ * 关掉＝整字都数（「只看接缝有没有笔画」的字面读法）；打开＝保留老规则的笔顺夹层限制。
+ */
+const 只在笔顺夹层里看 = false;
+
+/**
  * 计算后的部件
  *
  * 在基本部件 BasicComponent 的基础上，将 SVG 命令转换为参数曲线
@@ -333,6 +460,14 @@ class 部件 {
     部件字根,
     Map<string, boolean>
   >();
+  /** `散件被隔开`（墨迹栅格版）的缓存：同一个根 + 同一批笔画会被上百个候选拆法重复问到。 */
+  private readonly 散件被隔开缓存 = new WeakMap<
+    部件字根,
+    Map<string, boolean>
+  >();
+
+  /** `二进制转索引` 的缓存：同一个根的字根二进制在一整个部件里反复出现。 */
+  private readonly 二进制索引缓存 = new Map<number, number[]>();
 
   constructor(数据: 基本部件数据) {
     this.id = 数据.id;
@@ -350,6 +485,12 @@ class 部件 {
 
   获取名称() {
     return `字形-${格式化字形ID(this.id)}`;
+  }
+
+  /** 判接缝用的墨迹栅格，整个部件只画一次。 */
+  private 墨迹栅格: 墨迹栅格 | undefined;
+  private 取墨迹栅格() {
+    return (this.墨迹栅格 ??= 造墨迹栅格(this.笔画列表));
   }
 
   _笔画列表() {
@@ -387,8 +528,7 @@ class 部件 {
    * 散件不隔：横着切、竖着切都判。
    * 散件＝能被一条**水平或竖直直线**切开（每笔整笔在线一侧）的字根，见 `切向列表`。
    * 这种字根落到部件里，每一刀都把根分成两侧两组，沿切向算出两组的空隙，
-   * 然后**查部件里的每一笔**：只要有一笔有一段落在空隙里、又**不与本根相交**，
-   * 这个切片就算「被隔开」。相交的（穿过根身）算长在根上，可以跨。
+   * 然后**查部件里的每一笔**：只要有一笔有一段落在空隙里，这个切片就算「被隔开」。
    * 横切时看每笔的横向范围，竖切时把横纵坐标互换、看每笔的纵向范围，其余逻辑完全一样。
    *
    * 连续笔画（在部件里占一段连续的下标）不查：没有跨笔，谈不上被隔开。
@@ -411,6 +551,129 @@ class 部件 {
     const 被隔 = 判据 ? this.判散件隔开(判据, 笔画索引) : false;
     缓存.set(键, 被隔);
     return 被隔;
+  }
+
+  /**
+   * 这条拆法里有没有散件被隔开。
+   *
+   * 只判各个**散件根**自己的接缝：只要这个根在本部件里的**笔顺不连续**，就对着**所有其他笔画**
+   * （不分笔顺前后、不给谁留豁免、也不把已经取走的根摘掉）查它的**任意一个接缝**：
+   * 有一笔写进任意一条接缝，整条拆法作废。连续笔顺的根中间没有跨笔，谈不上被隔，直接不查。
+   *
+   * 接缝＝两半之间**逐格的真实空隙**：两半之间那几格里只要写着一笔别的笔（1 个像素就够）就算隔。
+   * 不用坐标投影：斜撇、弯钩的投影一摊开就跨出去几十个单位，会把旁边掠过的笔当成插进去。
+   */
+  拆法被散件隔开(拆分方式: 拆分方式): boolean {
+    for (const 项 of 拆分方式) {
+      if (项.字根 instanceof 部件字根 && this.散件被隔开(项.字根, 项.笔画索引)) return true;
+    }
+    return false;
+  }
+
+  /**
+   * 这个散件的任意一个接缝里，有没有别的笔。
+   *
+   * 几何口径（上下散件 / 左右散件两套，只是轴换一下）：
+   * - 缝：两半沿**分开方向**之间的那条带，取**闭区间** —— 压着两条沿的也算在缝里；
+   *   但只算**笔画不连续**的缝，两半笔顺首尾相接的那条不算（那是正常的笔间交界）。
+   * - 根范围：这个散件**所有笔画**在**正交方向**上的范围取并集，不缩格。
+   * - 取样：每笔的**全部墨迹**都算（首末端点不例外）。
+   * - 查谁：所有**不属于这个散件**的笔，不管笔顺在第几位。
+   */
+  private 散件被隔开(字根: 部件字根, 笔画索引: number[]): boolean {
+    // 同一个根、同一批笔画会被上百个候选拆法反复问到，结果缓存起来
+    let 本根缓存 = this.散件被隔开缓存.get(字根);
+    if (!本根缓存) {
+      本根缓存 = new Map();
+      this.散件被隔开缓存.set(字根, 本根缓存);
+    }
+    const 键 = 笔画索引.join(",");
+    const 已算 = 本根缓存.get(键);
+    if (已算 !== undefined) return 已算;
+    const 结果 = this.算散件被隔开(字根, 笔画索引);
+    本根缓存.set(键, 结果);
+    return 结果;
+  }
+
+  private 算散件被隔开(字根: 部件字根, 笔画索引: number[]): boolean {
+    // 连续笔顺：根在部件里占一段连续的笔画，中间没有跨笔，谈不上被隔开
+    const 升序 = [...笔画索引].sort((a, b) => a - b);
+    if (升序.every((x, i) => i === 0 || x === 升序[i - 1]! + 1)) return false;
+    const 切法列表 = 求切法(字根.获取部件().笔画列表);
+    if (!切法列表.length) return false;
+    const 栅格 = this.取墨迹栅格();
+    const { 上, 高, 宽, 列字数, 行位图 } = 栅格;
+    const 本根 = new Set(笔画索引);
+    const 全部笔画 = this.笔画列表;
+    /** 格中心落在 [低,高] 里的行范围（闭区间），没有就返回 null */
+    const 行范围 = (低: number, 高: number): [number, number] | null => {
+      const 起 = Math.max(0, Math.ceil(低 - 上 - 0.5));
+      const 止 = Math.min(高 - 1, Math.floor(高 - 上 - 0.5));
+      return 起 <= 止 ? [起, 止] : null;
+    };
+    const 列掩码 = new Uint32Array(列字数);
+    /** 把几段区间覆盖到的列写进列掩码，返回有没有任何列 */
+    const 置列掩码 = (区间们: [number, number][]) => {
+      列掩码.fill(0);
+      let 有 = false;
+      for (const [低, 高] of 区间们) {
+        const 起 = Math.max(0, Math.ceil(低 - 栅格.左 - 0.5));
+        const 止 = Math.min(宽 - 1, Math.floor(高 - 栅格.左 - 0.5));
+        for (let c = 起; c <= 止; c++) {
+          列掩码[c >> 5]! |= 1 << (c & 31);
+          有 = true;
+        }
+      }
+      return 有;
+    };
+    /** 这一笔在 [行起,行止] 里，有没有墨迹落在列掩码上 */
+    const 行内有墨 = (j: number, 行起: number, 行止: number) => {
+      const 笔行 = 行位图[j]!;
+      for (let r = 行起; r <= 行止; r++) {
+        const 行 = 笔行[r]!;
+        for (let w = 0; w < 列字数; w++) if ((行[w]! & 列掩码[w]!) !== 0) return true;
+      }
+      return false;
+    };
+    for (const { 切向, 组一, 组二 } of 切法列表) {
+      const 一 = 组一.map((k) => 笔画索引[k]!);
+      const 二 = 组二.map((k) => 笔画索引[k]!);
+      // 只查**笔画不连续**的缝：两半在笔顺上首尾相接（一的最大 +1 就是二的最小），说明这条缝
+      // 只是笔尖从这一笔挪到下一笔的正常交界，不是被别的笔切开的空隙，不算缝。
+      const 一最大 = Math.max(...一);
+      const 二最小 = Math.min(...二);
+      if (二最小 === 一最大 + 1) continue;
+      // 分开方向（缝）与正交方向：横切时缝沿 y、根范围取 x；竖切时反过来
+      const 横切 = 切向[0] === 0;
+      const 缝轴: 0 | 1 = 横切 ? 1 : 0;
+      const 正轴: 0 | 1 = 横切 ? 0 : 1;
+      // 缝：一在低侧、二在高侧，闭区间
+      const 缝上 = Math.max(...一.map((i) => 轴范围(全部笔画[i]!, 缝轴)[1]));
+      const 缝下 = Math.min(...二.map((i) => 轴范围(全部笔画[i]!, 缝轴)[0]));
+      if (缝下 < 缝上) continue;
+      // 根范围：所有散件笔在正交方向上取并集，不缩格
+      const 并集 = [...一, ...二].map((i) => 轴范围(全部笔画[i]!, 正轴));
+      // 横切：缝是横带 → 扫缝那几行，列掩码取根范围的并集
+      // 竖切：缝是竖带 → 列掩码取缝那几列，只需看根范围覆盖的那几行
+      let 行段: ([number, number] | null)[] = [];
+      if (横切) {
+        // 缝是横带：只扫缝那几行，列掩码取根范围的并集
+        const 段 = 行范围(缝上, 缝下);
+        if (!段) continue;
+        if (!置列掩码(并集)) continue;
+        行段 = [段];
+      } else {
+        // 缝是竖带：列掩码取缝那几列，行只看根范围覆盖到的那几段
+        if (!置列掩码([[缝上, 缝下]])) continue;
+        行段 = 并集.map(([低, 高]) => 行范围(低, 高));
+        if (行段.every((段) => 段 === null)) continue;
+      }
+      for (let j = 0; j < 全部笔画.length; j++) {
+        if (本根.has(j)) continue;
+        for (const 段 of 行段) if (段 && 行内有墨(j, 段[0], 段[1])) return true;
+      }
+    }
+    return false;
   }
 
   /** 同一部件里同一个根的多个切片共用这套几何量，只算一次。根切不开时返回 null。 */
@@ -478,15 +741,6 @@ class 部件 {
       // 只看笔顺上夹在一部末笔和二部首笔之间的笔画
       for (let j = 一末 + 1; j < 二首; j++) {
         if (已取.has(j)) continue;
-        // 与本根「交」的笔画不算隔断（先判，省掉后面的采样）
-        if (
-          indices.some(
-            (i) =>
-              this.拓扑.新关系矩阵[Math.max(i, j)]?.[Math.min(i, j)]?.type ===
-              "交",
-          )
-        )
-          continue;
         const [小, 大] = 区间[j]!;
         // 整笔正交轴范围先粗筛：连范围都不沾，缝里更不可能沾
         if (!禁止区.some(([低, 高]) => 大 > 低 && 小 < 高)) continue;
@@ -569,9 +823,6 @@ class 部件 {
     let 通过 = 切片队列.filter((x) =>
       this.验证特殊字根(字根, x, 退化配置),
     );
-    if (退化配置.散件不隔) {
-      通过 = 通过.filter((x) => !this.切片被散件隔开(字根, x));
-    }
     return 通过.map(this.索引转二进制.bind(this));
   }
 
@@ -635,12 +886,6 @@ class 部件 {
     let 通过 = 切片队列.filter((x) =>
       this.验证特殊字根(字根, x, 退化配置),
     );
-    if (退化配置.散件不隔) {
-      通过 = 通过.filter((x) => {
-        const 映射 = 映射表.get(x.join());
-        return 映射 === undefined || !this.切片被散件隔开(字根, 映射);
-      });
-    }
     const 掩码们 = 通过.map(this.索引转二进制.bind(this));
     if (顺序标记) {
       通过.forEach((x, i) =>
@@ -995,7 +1240,8 @@ class 部件 {
       const 剩余部分第一笔 = 1 << (31 - Math.clz32(剩余和));
       const 起始 = bisectLeft(全部字根二进制列表, 剩余部分第一笔);
       const 终止 = bisectRight(全部字根二进制列表, 剩余和);
-      for (const 字根 of 全部字根二进制列表.slice(起始, 终止)) {
+      for (let t = 起始; t < 终止; t++) {
+        const 字根 = 全部字根二进制列表[t]!;
         if ((部分和 & 字根) !== 0) continue;
         const 新部分和 = 部分和 + 字根;
         const 新逆向累积和 = 逆向累积和.map((x) => x + 字根);
@@ -1048,9 +1294,15 @@ class 部件 {
   }
 
   二进制转索引(binary: number) {
+    const 缓存命中 = this.二进制索引缓存.get(binary);
+    if (缓存命中) return 缓存命中;
     const n = this.笔画数();
-    const indices = [...Array(n).keys()];
-    return indices.filter((index) => binary & (1 << (n - index - 1)));
+    const indices: number[] = [];
+    for (let index = 0; index < n; index++) {
+      if (binary & (1 << (n - index - 1))) indices.push(index);
+    }
+    this.二进制索引缓存.set(binary, indices);
+    return indices;
   }
 
   /**
@@ -1268,7 +1520,7 @@ class 部件 {
       字根二进制列表,
       必要字根二进制集合,
       二进制字根映射,
-    );
+    ).filter((x) => !退化配置.散件不隔 || !this.拆法被散件隔开(x));
     const 全部拆分方式 = this.选择(
       配置,
       拆分方式列表,
@@ -1851,3 +2103,5 @@ export {
   首末取大部件分析器,
   默认部件分析器,
 };
+
+
